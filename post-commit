@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Kernel Pinning: stamp each kernel's current HEAD into KERNEL.lock.
+# RECORDS ONLY. Never pulls or changes kernel content.
+# Stages ONLY KERNEL.lock by name -- never `git add -A/.` (would sweep in
+# draft-commit's commit_message_*.md temp file).
+#
+# Canonical source: ~/code/kernel-pinning  (installed per-project by install.sh)
+set -euo pipefail
+
+LOCK="KERNEL.lock"
+# No pin file -> not a kernel-pinned project; do nothing.
+[ -f "$LOCK" ] || exit 0
+
+# Kernels = the dirs already listed in KERNEL.lock (excluding the header).
+# (bash 3.2-safe: macOS ships bash 3.2, which lacks `mapfile`.)
+kernels=$(grep -v '^#' "$LOCK" | awk 'NF {print $1}')
+
+{
+  echo "# kernel   commit    branch              date"
+  for k in $kernels; do
+    [ -d "$k/.git" ] || continue
+    sha=$(git -C "$k" rev-parse --short HEAD)
+    br=$(git -C "$k" rev-parse --abbrev-ref HEAD)
+    printf "%-10s %-9s %-19s %s\n" "$k" "$sha" "$br" "$(date +%F)"
+  done
+} > "$LOCK"
+
+# Re-stage the lock so it rides along in the NEXT commit.
+git add "$LOCK" 2>/dev/null || true
